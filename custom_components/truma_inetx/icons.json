@@ -31,6 +31,9 @@
       },
       "panel_night_brightness": {
         "default": "mdi:brightness-4"
+      },
+      "temperature_offset": {
+        "default": "mdi:thermometer-plus"
       }
     },
     "select": {
@@ -95,12 +98,6 @@
       },
       "temperature_source": {
         "default": "mdi:thermometer-lines"
-      },
-      "timer_schedule": {
-        "default": "mdi:calendar-clock"
-      },
-      "timers_enabled": {
-        "default": "mdi:timer-check-outline"
       }
     },
     "switch": {

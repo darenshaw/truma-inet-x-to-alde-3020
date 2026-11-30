@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TrumaConfigEntry, TrumaCoordinator
 from .entity import TrumaParamEntity, async_add_rows
-from .profiles import Row
+from .profiles import Row, native
 
 # Entities are coordinator-driven and have no update() method, so Home
 # Assistant would create no semaphore anyway; stated explicitly.
@@ -50,8 +50,18 @@ class TrumaNumber(TrumaParamEntity, NumberEntity):
         super().__init__(coordinator, addr, topic, param, row)
         self._attr_native_unit_of_measurement = row.unit
         self._attr_native_step = row.step
+        if row.device_class is not None:
+            self._attr_device_class = row.device_class
 
     def _bounds(self) -> tuple[float, float]:
+        """The range in the entity's own units, scaled from the wire."""
+        low, high = self._wire_bounds()
+        scale = self.row.scale
+        if scale is None:
+            return low, high
+        return round(low * scale, 6), round(high * scale, 6)
+
+    def _wire_bounds(self) -> tuple[float, float]:
         """The device's own range, or the row's fallback.
 
         The circulation fan used to be 0-10 for every device that published
@@ -85,11 +95,16 @@ class TrumaNumber(TrumaParamEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         """The device's current value."""
-        value = self.value
+        value = native(self.row, self.value)
         if not isinstance(value, (int, float)):
             return None
         return float(value)
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the value to the device that owns the parameter."""
-        await self.async_write(self._param, int(value))
+        # A scaled row takes its value in native units (0.5 °C) and the wire
+        # in its own (5 tenths); round rather than truncate, so 0.3 / 0.1
+        # lands on 3 and not on 2.
+        scale = self.row.scale
+        wire = round(value / scale) if scale else int(value)
+        await self.async_write(self._param, wire)

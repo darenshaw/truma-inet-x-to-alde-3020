@@ -88,6 +88,9 @@
       },
       "panel_night_brightness": {
         "name": "Nachthelligkeit"
+      },
+      "temperature_offset": {
+        "name": "Temperatur-Offset"
       }
     },
     "select": {
@@ -198,12 +201,6 @@
       },
       "temperature_source": {
         "name": "Temperaturquelle (roh)"
-      },
-      "timer_schedule": {
-        "name": "Zeitplan Timer {slot}"
-      },
-      "timers_enabled": {
-        "name": "Aktive Timer"
       },
       "voltage": {
         "name": "Versorgungsspannung"

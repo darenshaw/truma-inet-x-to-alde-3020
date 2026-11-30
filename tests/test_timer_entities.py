@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for the panel's six timer slots.
+"""Offline checks for the panel's six timer switches.
 
 Measured on the van (2026-09-16), with one timer configured in the first slot
 and nothing in the other five::
@@ -9,19 +9,17 @@ and nothing in the other five::
                              "wd": [1, 1, 1, 1, 1, 1, 1]}   type 206 perm 0
     TimerConfig.Timer1State 1                               type 119 avail 1
     TimerConfig.Timer2..6   the same shape, all zeros,      type 206 avail 0
-    TimerConfig.TimerEnableCount 1                          min 0 max 255
 
 What it pins:
 
 1. a panel publishes all six slots always, and only the filled ones become
-   entities -- an empty slot is not a timer that is off, it is not a timer,
-2. a slot filled after startup gets its entities at that update, without a
+   switches -- an empty slot is not a timer that is off, it is not a timer,
+2. a slot filled after startup gets its switch at that update, without a
    restart,
 3. the switch arms and disarms its own slot,
-4. the schedule reads the start time and carries the rest beside it, in the
-   same shape whether or not the panel filled every field,
-5. each pair is named by its slot number,
-6. every key used here is named and iconed.
+4. each switch is named by its slot number,
+5. the timer itself stays read-only; only its on/off flag is written,
+6. the switch is named and iconed.
 
 Run: ``python3 tests/test_timer_entities.py``
 """
@@ -46,7 +44,6 @@ stubs.load("const")
 stubs.mod("truma_pkg.coordinator", TrumaCoordinator=object, TrumaConfigEntry=object)
 PROFILES = stubs.load("profiles")
 stubs.load("entity")
-SENSOR = stubs.load("sensor")
 SWITCH = stubs.load("switch")
 
 # The van's own timer, as the panel published it.
@@ -107,21 +104,17 @@ def _publish_panel(coordinator, filled: int = 1) -> None:
 def test_an_empty_slot_is_not_a_timer() -> None:
     coordinator = _coordinator()
     switches = stubs.setup_platform(SWITCH, coordinator)
-    sensors = stubs.setup_platform(SENSOR, coordinator)
     _publish_panel(coordinator)
 
     timers = [e for e in switches if e._topic == "TimerConfig"]
-    schedules = [e for e in sensors if e._param.startswith("Timer")]
     assert [e._param for e in timers] == ["Timer1State"], (
         "five empty slots were offered as switches that arm nothing"
     )
-    assert [e._param for e in schedules] == ["Timer1"]
 
 
 def test_a_slot_filled_later_appears_without_a_restart() -> None:
     coordinator = _coordinator()
     switches = stubs.setup_platform(SWITCH, coordinator)
-    sensors = stubs.setup_platform(SENSOR, coordinator)
     _publish_panel(coordinator)
 
     # A second timer put in at the panel: the slot stops being unavailable and
@@ -131,10 +124,6 @@ def test_a_slot_filled_later_appears_without_a_restart() -> None:
     assert [e._param for e in switches if e._topic == "TimerConfig"] == [
         "Timer1State",
         "Timer2State",
-    ]
-    assert [e._param for e in sensors if e._param.startswith("Timer")] == [
-        "Timer1",
-        "Timer2",
     ]
 
 
@@ -154,60 +143,19 @@ def test_the_switch_arms_its_own_slot() -> None:
     assert coordinator.writes[-1] == (PANEL, "TimerConfig", "Timer3State", 1)
 
 
-def test_the_schedule_says_when_and_carries_the_rest() -> None:
-    coordinator = _coordinator()
-    sensors = stubs.setup_platform(SENSOR, coordinator)
-    _publish_panel(coordinator)
-
-    schedule = _by_param(sensors, "Timer1")
-    assert schedule.native_value == "06:30"
-    assert schedule.extra_state_attributes == {
-        "timer_name": "23 °C",
-        "start": "06:30",
-        "end": "",
-        # Passed through as the panel's seven flags. The one timer measured so
-        # far repeats every day, which says nothing about which end is Monday,
-        # and a guessed day would reach an automation invisibly.
-        "weekdays": [1, 1, 1, 1, 1, 1, 1],
-        "symbol": 1,
-    }
-
-    # A panel that fills a slot but leaves the start blank reads unknown rather
-    # than an empty string that looks like a time.
-    coordinator.report("TimerConfig", "Timer1", dict(MORNING, start=""), PANEL)
-    assert schedule.native_value is None
-    assert schedule.extra_state_attributes["end"] == ""
-
-
-def test_each_pair_is_named_by_its_slot() -> None:
+def test_each_switch_is_named_by_its_slot() -> None:
     coordinator = _coordinator()
     switches = stubs.setup_platform(SWITCH, coordinator)
-    sensors = stubs.setup_platform(SENSOR, coordinator)
     _publish_panel(coordinator, filled=6)
 
     for slot in range(1, 7):
         arm = _by_param(switches, f"Timer{slot}State")
-        schedule = _by_param(sensors, f"Timer{slot}")
         assert arm._attr_translation_placeholders == {"slot": str(slot)}
-        assert schedule._attr_translation_placeholders == {"slot": str(slot)}
         # One translation key for all six, because they are one entity six
         # times over and the slot number is a placeholder in its name. What
         # tells the six apart is the parameter, which is what identifies them.
         assert arm._attr_translation_key == "timer"
         assert arm.unique_id.endswith(f"TimerConfig.Timer{slot}State_switch")
-        assert schedule.unique_id.endswith(f"TimerConfig.Timer{slot}_sensor")
-
-
-def test_the_count_of_armed_timers_is_readable() -> None:
-    coordinator = _coordinator()
-    sensors = stubs.setup_platform(SENSOR, coordinator)
-    coordinator.describe(
-        "TimerConfig", "TimerEnableCount", PANEL, type=1, perm=0, min=0, max=255, v=1
-    )
-
-    count = _by_param(sensors, "TimerEnableCount")
-    assert count.native_value == 1
-    assert count._attr_entity_category == "diagnostic"
 
 
 def test_the_panel_calls_the_timer_itself_read_only() -> None:
@@ -229,22 +177,14 @@ def test_the_panel_calls_the_timer_itself_read_only() -> None:
 def test_every_timer_key_is_named_and_iconed() -> None:
     strings = json.loads((SRC / "strings.json").read_text())["entity"]
     icons = json.loads((SRC / "icons.json").read_text())["entity"]
-    keys = {
-        ("switch", "timer"),
-        ("sensor", "timer_schedule"),
-        ("sensor", "timers_enabled"),
-    }
+    keys = {("switch", "timer")}
     for platform, key in keys:
         assert key in strings[platform], f"{key} has no name"
         assert key in icons[platform], f"{key} has no icon"
 
     # The slot number is interpolated into the name, so the placeholder has to
     # be in the string the entity is named from.
-    for name in (
-        strings["switch"]["timer"]["name"],
-        strings["sensor"]["timer_schedule"]["name"],
-    ):
-        assert "{slot}" in name
+    assert "{slot}" in strings["switch"]["timer"]["name"]
 
     for path in sorted((SRC / "translations").glob("*.json")):
         entity = json.loads(path.read_text())["entity"]

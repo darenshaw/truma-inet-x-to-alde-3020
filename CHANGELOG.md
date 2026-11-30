@@ -1,7 +1,23 @@
 # Changelog
 
 Changes to the Alde Compact 3020 build of the Truma iNet X integration.
-Versions follow `manifest.json` (`<upstream>+alde3020.<n>`).
+Versions follow `manifest.json`. Up to 0.9.0b25+alde3020.7 they were
+`<upstream>+alde3020.<n>`; from 3.4.0 the build has its own version number.
+
+## 3.4.0 — 2026-11-30
+
+### Added
+- **Temperature offset** (number, on the panel, disabled by default): a
+  correction to the panel's room temperature, −5.0 to +5.0 °C in 0.1 °C
+  steps. The panel publishes it as not available on an Alde 3020, so it may
+  have no effect there; check the room temperature after changing it.
+- Number entities can now be scaled from the wire (tenths of a degree here).
+
+### Removed
+- The read-only **Timer *n* schedule** and **Timers enabled** sensors. The
+  **Timer *n*** on/off switches stay; timers are still set up at the panel.
+  The "Only create entities for detected hardware" option still creates the
+  switches for empty timer slots when off.
 
 ## 0.9.0b25+alde3020.7 — 2026-11-26
 

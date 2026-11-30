@@ -46,9 +46,7 @@ Every entity sits on the bus device that reported it, below the panel — see
 | Fault | `binary_sensor` | Whether the appliance is reporting an error at all, on the appliance raising it |
 | Fault code | `sensor` | Diagnostic — the code itself, to look up in the manual. An appliance can raise several at once, so the state is the one it listed first and the attributes carry `count` and the whole `errors` list, plus the `severity` and `resettable` of the one in the state. Unknown while there is no fault: 0 would be a code nobody can look up |
 | Reset fault | `button` | Clears the fault, the way the panel's own reset does. Offered only while the appliance is raising something it calls resettable — a window left open above the heater is not |
-| Timer *n* | `switch` | Arms or disarms one of the panel's six timer slots. Only the filled slots appear: a panel publishes all six whether or not it has six timers, and marks the empty ones unavailable. Filling one at the panel makes its pair appear within seconds. All six appear with [Only create entities for detected hardware](#showing-every-mapped-entity) turned off |
-| Timer *n* schedule | `sensor` | What arming it does — the state is the start time, and the attributes carry `timer_name` (the panel's own label for it, "23 °C" on the van), `start`, `end`, `weekdays` and `symbol`. Read-only: the panel describes the timer itself with `perm` 0, the way it describes its serial number, so timers are edited, added and deleted at the panel |
-| Timers enabled | `sensor` | Diagnostic — how many slots are armed, in one reading |
+| Timer *n* | `switch` | Arms or disarms one of the panel's six timer slots. Only the filled slots appear: a panel publishes all six whether or not it has six timers, and marks the empty ones unavailable. Filling one at the panel makes its switch appear within seconds. The timer itself (times, days, name) is read-only — the panel describes it with `perm` 0 — so timers are set up at the panel and switched on or off here. All six appear with [Only create entities for detected hardware](#showing-every-mapped-entity) turned off |
 | Panel clock | `sensor` | Diagnostic — the clock the timers fire off, as the panel keeps it. The integration sets it at every connect, so a timer an hour out has something to look at |
 | Demo mode | `binary_sensor` | Diagnostic — whether the panel is staging its readings instead of measuring them. Read here, never written |
 | Requesting energy | `binary_sensor` | Diagnostic — whether the appliance is asking for gas, diesel or electricity right now, on the appliance asking |
@@ -62,6 +60,7 @@ Every entity sits on the bus device that reported it, below the panel — see
 | Night brightness | `number` | Config — the panel's dark-mode step, 1–10 on the panel measured |
 | Display timeout | `number` | Config, seconds |
 | Screensaver | `switch` | Config |
+| Temperature offset | `number` | Config, disabled by default — °C in 0.1 steps, ±5. `Temperature.Offset`, tenths on the wire. A panel may publish it as unavailable (an Alde 3020 does), in which case a change may have no effect |
 | Starter battery | `sensor` | V — only where something reports `VBat.Voltage` |
 | Leisure battery | `sensor` | V — only where something reports `L1Bat.Voltage` |
 | Heating status | `sensor` | Diagnostic — off / running / idle. Measured three times: a Combi 6 E against a shore-power meter (#15), a Combi 4 gas at the panel (#24), and a FreshJet roof unit on the same `AirCooling.Active` triple (#23): *idle* is the appliance on with the room already above its target, which the flag beside it cannot say. The wire value stays in the `raw` attribute, and a value nobody has named yet reads unknown rather than being folded into a state it does not belong in |
@@ -94,15 +93,9 @@ gas/electric Combi has no diesel burner, most vans have no tanks and no
 electrical block — and an entity permanently unknown because the hardware does
 not exist looks exactly like one unknown because the integration is broken.
 
-The timers are the one "only where" driven by a flag rather than by the
-parameter arriving. A panel has six fixed slots and always publishes all six —
-each an `id`, a label, a start, an end and seven weekday flags — with `avail` 0
-on the empty ones. Reading the flag rather than the values matters: an empty
-slot is a full structure of zeros that would present as a timer at midnight
-every day. The weekday flags are passed through as the panel's own seven: the
-only timer measured repeats daily, which says nothing about which end of the
-list is Monday, and a day guessed wrong would reach an automation without ever
-looking wrong.
+The timer switches are the one "only where" driven by a flag rather than by
+the parameter arriving. A panel has six fixed slots and always publishes all
+six, with `avail` 0 on the empty ones, so only the filled slots get a switch.
 
 ## Showing every mapped entity
 

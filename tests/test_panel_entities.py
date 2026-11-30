@@ -295,6 +295,30 @@ def test_a_range_that_is_a_field_width_is_clipped() -> None:
     assert (fan.native_min_value, fan.native_max_value) == (0, 10)
 
 
+def test_the_temperature_offset_is_degrees_on_a_wire_of_tenths() -> None:
+    """Temperature.Offset: tenths on the wire, writable, published avail 0."""
+    coordinator = _coordinator()
+    numbers = stubs.setup_platform(NUMBER, coordinator)
+    coordinator.describe("Temperature", "Offset", PANEL, avail=0, v=-15)
+    offset = _by_key(numbers, "temperature_offset")
+
+    # avail 0 does not withhold it: the row does not wait for the flag.
+    assert offset.native_value == -1.5
+    # Nothing described, so the fallback of +/-5 degrees, in degrees.
+    assert (offset.native_min_value, offset.native_max_value) == (-5.0, 5.0)
+    assert offset._attr_native_step == 0.1
+    assert offset._attr_entity_registry_enabled_default is False
+    assert offset._attr_entity_category == "config"
+
+    # Degrees in, tenths out -- rounded, so 0.3 is 3 and not 2.
+    asyncio.run(offset.async_set_native_value(0.3))
+    asyncio.run(offset.async_set_native_value(-2.0))
+    assert coordinator.writes == [
+        (PANEL, "Temperature", "Offset", 3),
+        (PANEL, "Temperature", "Offset", -20),
+    ]
+
+
 def test_every_new_entity_is_named_and_iconed() -> None:
     strings = json.loads((SRC / "strings.json").read_text())["entity"]
     icons = json.loads((SRC / "icons.json").read_text())["entity"]
@@ -308,6 +332,7 @@ def test_every_new_entity_is_named_and_iconed() -> None:
         ("number", "panel_brightness", True),
         ("number", "panel_night_brightness", True),
         ("number", "panel_display_timeout", True),
+        ("number", "temperature_offset", True),
         ("sensor", "error_code", True),
         ("button", "error_reset", True),
     ):

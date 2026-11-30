@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.number import NumberDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.components.switch import SwitchDeviceClass
 from homeassistant.const import (
@@ -307,8 +308,7 @@ def _epoch(value: object) -> datetime | None:
 # whether that slot is armed. The flag carries no ``perm`` and is therefore
 # writable (see ``Device.writable``), which is what the switch writes. The
 # structure carries ``perm`` 0 -- the panel describes the timer itself as
-# read-only, the way it describes its serial number and its clock -- so what
-# a timer *does* is shown here and set on the panel.
+# read-only -- so a timer is set up on the panel and switched on or off here.
 TIMER_SLOTS = range(1, 7)
 
 
@@ -317,47 +317,6 @@ def _timer_slot(param: str) -> dict[str, str]:
     return {"slot": param.removeprefix("Timer").removesuffix("State")}
 
 
-def _timer_start(value: object) -> str | None:
-    """When the timer starts, which is the one thing worth a state.
-
-    An unfilled slot carries ``""`` and reads unknown rather than an empty
-    string that looks like a reading. The end time is often empty on a filled
-    slot too -- the measured one starts at 06:30 and never ends -- so it is an
-    attribute beside the rest, not the state.
-    """
-    if not isinstance(value, dict):
-        return None
-    start = value.get("start")
-    return start if isinstance(start, str) and start else None
-
-
-def _timer_attrs(value: object) -> dict:
-    """Everything else the panel said about the timer.
-
-    The same keys every time, so what reads them never has to ask which shape
-    it got. ``weekdays`` is passed through as the panel's own seven flags: the
-    only timer measured so far repeats on all seven days, which tells nothing
-    about which end of the list is Monday, and naming the days on a guess
-    would put a wrong day into an automation invisibly.
-    """
-    if not isinstance(value, dict):
-        return {}
-    return {
-        "timer_name": value.get("name"),
-        "start": value.get("start"),
-        "end": value.get("end"),
-        "weekdays": value.get("wd"),
-        "symbol": value.get("symbol"),
-    }
-
-
-# Labels. Defined beside the rows that use them so a value and its name cannot
-# drift apart.
-# Eco / Comfort / Hot are the panel's own names for the three stages; the
-# temperatures say what each one means. A second vehicle's owner reads them as
-# stages only and holds that the 40/60/70 does not match a Combi 6 E
-# (2026-09-03) -- recorded here rather than acted on, because these strings are
-# what automations match on and they have already been renamed once.
 _WATER_MODE_LABELS = {0: "Eco (40 °C)", 1: "Comfort (60 °C)", 2: "Hot (70 °C)"}
 _ELECTRIC_LABELS = {0: "off", 1: "900 W", 2: "1800 W"}
 # An Alde Compact's element, which its panel enumerates as "Electric off" /
@@ -808,19 +767,8 @@ ROWS: dict[tuple[str, str], tuple[Row, ...]] = {
             entity_category=EntityCategory.CONFIG,
         ),
     ),
-    # How many of the six slots are armed, in one reading -- the one an
-    # automation asks rather than adding up six switches. Measured on the van
-    # at 1, with one timer configured and enabled, min 0 max 255.
-    ("TimerConfig", "TimerEnableCount"): (
-        Row(
-            platform=Platform.SENSOR,
-            translation_key="timers_enabled",
-            state_class=SensorStateClass.MEASUREMENT,
-            entity_category=EntityCategory.DIAGNOSTIC,
-        ),
-    ),
-    # The six timer slots themselves are generated below, being six copies of
-    # two rows.
+    # The six timer switches are generated below, being six copies of one
+    # row.
     ("System", "FlameStatus"): (
         Row(
             platform=Platform.BINARY_SENSOR,
@@ -1116,6 +1064,25 @@ ROWS: dict[tuple[str, str], tuple[Row, ...]] = {
             entity_category=EntityCategory.DIAGNOSTIC,
         ),
     ),
+    # A correction the panel adds to its room temperature, in tenths of a
+    # degree like every temperature on this bus. Read 0 on the van, writable
+    # (no ``perm``) but published with ``avail`` 0 -- the panel's own probe
+    # (InternalRaw) is absent there too, so the offset may only act on that
+    # probe. Offered anyway, off by default, so it can be tried: a write the
+    # panel ignores shows up as no change in the room temperature.
+    ("Temperature", "Offset"): (
+        Row(
+            platform=Platform.NUMBER,
+            translation_key="temperature_offset",
+            device_class=NumberDeviceClass.TEMPERATURE,
+            unit=UnitOfTemperature.CELSIUS,
+            scale=TENTHS,
+            step=0.1,
+            fallback_bounds=(-50, 50),
+            entity_category=EntityCategory.CONFIG,
+            enabled_default=False,
+        ),
+    ),
     # The panel's own climate state. Read 4 on the van while heating, which
     # is a value none of the appliance-level Active parameters has been seen
     # at -- and the reason is that this is not one of them: the panel gives it
@@ -1159,33 +1126,22 @@ ROWS: dict[tuple[str, str], tuple[Row, ...]] = {
 }
 
 
-# Six slots, two rows each: the switch that arms the timer, and the sensor
-# that says what arming it does. Written as a loop rather than as twelve
-# entries because they differ only in the number, which is also how they are
-# named -- see ``placeholders``.
+# Six slots, one switch each, arming or disarming the timer set up on the
+# panel. Written as a loop rather than as six entries because they differ
+# only in the number, which is also how they are named -- see
+# ``placeholders``.
 #
-# Both opt into ``requires_avail``: the panel publishes all six slots always,
+# Each opts into ``requires_avail``: the panel publishes all six slots always,
 # and a vehicle with one timer would otherwise get five switches that arm
-# nothing and five schedules reading unknown. Filling a slot at the panel
-# makes its pair appear at the next update. Emptying one leaves them behind,
-# because entities are never removed -- the switch then reads off and the
-# schedule keeps the times it last had.
+# nothing. Filling a slot at the panel makes its switch appear at the next
+# update. Emptying one leaves it behind, because entities are never removed --
+# the switch then reads off.
 for _slot in TIMER_SLOTS:
     ROWS[("TimerConfig", f"Timer{_slot}State")] = (
         Row(
             platform=Platform.SWITCH,
             translation_key="timer",
             device_class=SwitchDeviceClass.SWITCH,
-            placeholders=_timer_slot,
-            requires_avail=True,
-        ),
-    )
-    ROWS[("TimerConfig", f"Timer{_slot}")] = (
-        Row(
-            platform=Platform.SENSOR,
-            translation_key="timer_schedule",
-            reduce=_timer_start,
-            attrs=_timer_attrs,
             placeholders=_timer_slot,
             requires_avail=True,
         ),

@@ -286,7 +286,8 @@ def install_homeassistant() -> None:
     mod("homeassistant.components.button", ButtonEntity=object)
     mod("homeassistant.components.select", SelectEntity=object)
     mod("homeassistant.components.number", NumberEntity=object,
-        NumberMode=SimpleNamespace(SLIDER="slider"))
+        NumberMode=SimpleNamespace(SLIDER="slider"),
+        NumberDeviceClass=SimpleNamespace(TEMPERATURE="temperature"))
     mod(
         "homeassistant.components.climate",
         FAN_OFF="off",
