@@ -473,8 +473,16 @@ class Bus:
                     unavailable.append(str(value))
             if names:
                 meta["enum"] = names
-            if unavailable:
-                meta["enum_unavailable"] = unavailable
+                # Ported from upstream (#34). An empty list is the panel saying
+                # no restriction is left, so it must overwrite the merged
+                # answer -- otherwise a restriction (e.g. while shore power was
+                # off) never lifts until a reload. Only a frame that states
+                # availability (some element carries the panel's ``a`` flag)
+                # may change it; a name-only enum says nothing about it.
+                if any(
+                    "a" in element for element in elements if isinstance(element, dict)
+                ):
+                    meta["enum_unavailable"] = unavailable
 
         if not meta:
             return False

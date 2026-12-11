@@ -4,6 +4,47 @@ Changes to the Alde Compact 3020 build of the Truma iNet X integration.
 Versions follow `manifest.json`. Up to 0.9.0b25+alde3020.7 they were
 `<upstream>+alde3020.<n>`; from 3.4.0 the build has its own version number.
 
+## 3.5.0 — 2026-12-11
+
+### Added
+- Custom card: **interaction options** for the extra buttons — `tap_action`,
+  `hold_action` and `double_tap_action` using Home Assistant's standard
+  actions, card-wide (visual editor) or per button.
+- Custom card: **icon position** (`icon_position`: top / left / right /
+  bottom) and **content alignment** (`content_align`: left / center / right),
+  card-wide or per button.
+
+- Custom card: optional **settings (cog) button** in the header with its own
+  tap / hold / double tap actions, and a **picture / icon slot** in the
+  opposite corner. The picture can be picked from the **Media** folder (or
+  uploaded) and can be **oblong** (a 2:1 wide rectangle) as well as rounded,
+  circle or square, with an exact width / height if wanted. The header text
+  can be hidden (`hide_name`).
+
+### Changed
+- Custom card: button rows take up to **four** buttons each (was three).
+- Custom card: a long press on a phone no longer fires the hold action twice
+  (timer and contextmenu).
+- **Climate uses Home Assistant's new temperature names**
+  (`native_current_temperature` / `native_target_temperature`). Home
+  Assistant 2026.11 deprecated the old ones and drops them in 2027.11, which
+  would have left the heating with no reading or setpoint. Older Home
+  Assistant versions still work. (Ported from upstream 0.10.0b1.)
+
+### Fixed (ported from upstream rpodgorny/hass-truma-inetx)
+- **Writes the panel accepts but ignores now show as failures.** A change
+  (setpoint, mode, switch) only counts as done once the heater reports the new
+  value. If it does not within 15 s, the error is shown in Home Assistant and
+  the connection is restarted, which is what gets writes working again.
+  Fault-reset requests are sent without waiting. (Upstream 0.10.0b3.)
+- **A connection that hangs is retried.** Connecting and subscribing now has a
+  90 s limit; before, a link that came up but never delivered data could leave
+  every entity unavailable for good with nothing in the log. (Upstream
+  0.9.0b48.)
+- **Modes come back when the panel allows them again.** Options the panel
+  marked unavailable (e.g. while off hook-up) stayed hidden until the
+  integration was reloaded. (Upstream #34, 0.9.0b26.)
+
 ## 3.4.0 — 2026-11-30
 
 ### Added

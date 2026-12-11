@@ -125,6 +125,11 @@ _POLL_MAX_DWELL = 40  # seconds
 # A write in poll mode has to wait for a whole connect plus startup handshake
 # (~20 s measured), so allow generously more than that before giving up.
 _WRITE_CONNECT_TIMEOUT = 75  # seconds
+# How long a write may take to show up in what the device publishes (ported
+# from upstream 0.10.0b3). The 0xF001 DataAck is a transport ack with no
+# transfer identity and is returned even for frames the panel then discards, so
+# only the owning device republishing the value proves a write was applied.
+_WRITE_CONFIRM_TIMEOUT = 15  # seconds
 # How long a stop waits for the session task to end before cancelling it. The
 # loop's own waits all watch the stop event, so this is only ever spent on a
 # task parked inside a connect attempt -- and it is spent by Home Assistant
@@ -1177,5 +1182,44 @@ class TrumaCoordinator(DataUpdateCoordinator[Bus]):
                 raise HomeAssistantError(
                     f"Truma did not acknowledge write {topic}.{param}={value}"
                 )
+
+            if not await self._write_landed(addr, topic, param, value):
+                current = self._bus.device(addr).get(topic, param)
+                LOGGER.warning(
+                    "Truma: the panel acknowledged %s.%s=%s but never applied "
+                    "it (it still reads %s); ending the session, which is the "
+                    "only thing measured to restore writes",
+                    topic, param, value, current,
+                )
+                await client.abandon_session("write acknowledged and not applied")
+                raise HomeAssistantError(
+                    f"Truma did not apply the command: {topic}.{param} still "
+                    f"reads {current} (asked for {value}). The panel accepted "
+                    "the frame and discarded it"
+                )
         finally:
             self._writes_pending -= 1
+
+    async def _write_landed(
+        self, addr: int, topic: str, param: str, value: int
+    ) -> bool:
+        """Whether the device that owns the parameter published the new value.
+
+        Taken as sent without waiting: a parameter nothing publishes, a
+        request flag (``...Req``, e.g. ``ErrorReset.Req``) -- a one-shot
+        command whose effect is read elsewhere and which a device may publish
+        back as 0 -- and a value that already is the published one.
+        """
+        if param.endswith("Req"):
+            return True
+        current = self._bus.device(addr).get(topic, param)
+        if current is None or current == value:
+            return True
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _WRITE_CONFIRM_TIMEOUT
+        while loop.time() < deadline:
+            await asyncio.sleep(0.1)
+            if self._bus.device(addr).get(topic, param) == value:
+                return True
+        return False

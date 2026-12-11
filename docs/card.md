@@ -64,17 +64,43 @@ What it adds:
 - **HVAC mode row**, hidden by default (`show_hvac_modes: true`). It shows only
   the modes the entity reports, so an Alde has no fan button, and stretches the
   buttons to the full card width.
-- **Two button rows** (`row_1`, `row_2`), up to three buttons each, sharing
+- **Two button rows** (`row_1`, `row_2`), up to four buttons each, sharing
   the row width equally.
   - Tap: switches / input_booleans / lights / fans toggle; selects open an
     inline option list; buttons are pressed; anything else opens more-info.
   - Long-press or right-click: more-info.
+  - These defaults can be replaced with standard Home Assistant actions:
+    `tap_action`, `hold_action` and `double_tap_action` (toggle, more-info,
+    navigate, url, perform-action, assist, none; `confirmation:` works too).
+    Set them card-wide in the visual editor ("Buttons: interactions") or per
+    button in YAML. Taps only wait for a possible second tap when a
+    `double_tap_action` is set.
   - Names drop the device prefix ("Alde Compact 3020 HE Electric heating" →
     "Electric heating"). A select lights only when it has an `off` option and is
     not on it.
 - **Styling** in the visual editor (colours, opacity, borders, text and icon
   sizes, how "on" is shown: `background` | `border` | `both`). Every key can
   also be overridden per button.
+- **Settings (cog) button** (`show_settings_button: true`), top right beside
+  the power button or top left (`settings_position`). Its icon
+  (`settings_icon`) and its `settings_tap_action` / `settings_hold_action` /
+  `settings_double_tap_action` are configurable; by default a tap opens
+  more-info for `settings_entity` (or the card's entity).
+- **Picture / icon slot** in the corner opposite the cog (`show_picture: true`,
+  or set `picture: /local/van.png` or `picture_icon: mdi:caravan`). In the editor,
+  **Picture from media** lets you pick an image from the Media folder or upload
+  one (stored as `picture_media: {media_content_id: media-source://...}`); it
+  takes priority over `picture`. Until one is
+  set it shows the entity's icon. `picture_size`, `picture_shape`
+  (rounded | circle | square | oblong — a 2:1 wide rectangle, handy for a
+  landscape photo), `picture_color` and `picture_background` style it.
+  `picture_width` / `picture_height` (px) set an exact size and override
+  `picture_size` and the shape's proportions.
+- **Hide the header text** with `hide_name: true`. The picture and buttons stay
+  in their corners.
+- **Icon position** (`icon_position`: `top` | `left` | `right` | `bottom`) and
+  **content alignment** (`content_align`: `left` | `center` | `right`), card-wide
+  or per button.
 
 ```yaml
 type: custom:truma-climate-dial-custom-card
@@ -84,11 +110,19 @@ show_power_button: true       # optional, default true
 power_on_mode: heat           # optional
 show_hvac_modes: false        # optional, default false
 state_indicator: border       # background (default) | border | both
-row_1:                        # max 3; entity ids or objects
+icon_position: left           # top (default) | left | right | bottom
+content_align: center         # left | center (default) | right
+hold_action:                  # default: more-info
+  action: more-info
+row_1:                        # max 4; entity ids or objects
   - switch.alde_compact_3020_he_water_boost
   - entity: switch.alde_compact_3020_he_hot_water
     name: Hot Water
     icon: mdi:water-boiler
+    icon_position: top        # per-button override
+    double_tap_action:
+      action: navigate
+      navigation_path: "#heating"
 row_2:
   - select.alde_compact_3020_he_electric_heating
 ```
